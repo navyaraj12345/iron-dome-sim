@@ -647,60 +647,250 @@ with tab2:
         h
     )
 
-    categories = [
-        "Deterministic",
-        "Average",
-        "Best Case",
-        "Worst Case"
-    ]
+# =================================================
+# STOCHASTIC RESULTS
+# =================================================
 
-    values = [
-        hits,
-        result["expected_hits"],
-        min(result["hits_distribution"]),
-        max(result["hits_distribution"])
-    ]
+hits_distribution = result["hits_distribution"]
 
-    fig = go.Figure()
+# Convert Hits → Damage
+damage_distribution = [
+    x * v for x in hits_distribution
+]
 
-    fig.add_trace(go.Bar(
+# Key Damage Metrics
+avg_damage = np.mean(damage_distribution)
+
+best_damage = np.min(damage_distribution)
+
+worst_damage = np.max(damage_distribution)
+
+# =================================================
+# DAMAGE COMPARISON GRAPH
+# =================================================
+
+categories = [
+    "Best Case",
+    "Average",
+    "Worst Case"
+]
+
+values = [
+    best_damage,
+    avg_damage,
+    worst_damage
+]
+
+fig = go.Figure()
+
+fig.add_trace(
+
+    go.Bar(
+
         x=categories,
         y=values,
-        text=[round(v, 2) for v in values],
-        textposition='auto'
-    ))
 
-    fig.update_layout(
-        title="Stochastic Behaviour Analysis",
-        xaxis_title="Outcome Type",
-        yaxis_title="Expected Missile Hits",
-        template="plotly_dark",
-        height=600
+        text=[
+            f"{x:.1f}"
+            for x in values
+        ],
+
+        textposition='outside'
+
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+)
+
+fig.update_layout(
+
+    title="Operational Damage Assessment",
+
+    xaxis_title="Scenario",
+
+    yaxis_title="Expected Damage",
+
+    template="plotly_dark",
+
+    height=650,
+
+    showlegend=False
+
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
+
+# =================================================
+# INTERPRETATION
+# =================================================
+
+st.info(f"""
+Operational Interpretation:
+
+• Best Case Damage  = {best_damage:.2f}
+
+• Average Damage = {avg_damage:.2f}
+
+• Worst Case Damage = {worst_damage:.2f}
+
+The deterministic model provides a single estimate,
+whereas the stochastic model shows the range of
+possible operational outcomes under battlefield
+uncertainty.
+""")
 
 # =====================================================
 # TAB 3
 # =====================================================
 
 with tab3:
-
     st.header("Learn Missile Defence Concepts")
 
-    learn_concepts = {
+    concepts = {
 
-        "Hits per Salvo":
-        "Expected missiles penetrating defence in one attack wave.",
+        "Hits per Salvo": {
+            "formula": r"""
+            \text{Hits/salvo}
+            =
+            mp_m(1-p_n)
+            +
+            \left[
+            mp_mp_n
+            -
+            np_n
+            \right]^+
+            """,
 
-        "Total Loss":
-        "Estimated operational damage caused by missile penetration.",
+            "explanation": """
+Expected number of missiles penetrating the defence.
 
-        "Saturation Threshold":
-        "Maximum attack size manageable before overload begins.",
+The first term represents baseline leakage due to interceptor failures.
 
-        "Battery Allocation":
-        "Distributing threats across multiple defence batteries.",
+The second term represents saturation leakage caused by defence overload.
+""",
+            "variables": """
+m      = Missiles fired in a salvo
+
+p_m    = Missile accuracy fraction
+
+p_n    = Interception success probability
+
+n      = Maximum interception attempts
+
+[x]^+  = max(x,0)
+""",
+            "operational": """
+Measures how many missiles successfully
+penetrate the defensive screen and strike
+defended assets.
+"""
+        },
+
+        "Total Loss": {
+            "formula": r"""
+Loss
+=
+\frac{A}{m}
+\cdot
+Hits/salvo
+\cdot
+\frac{v}{h}
+""",
+            "explanation": """
+Aggregate operational damage caused by
+missile penetration.
+""",
+            "variables": """
+A     = Attacker stockpile
+
+m     = Missiles per salvo
+
+v     = Damage per successful hit
+
+h     = Civil defence hardening factor
+""",
+            "operational": """
+Higher hardening reduces damage.
+
+Higher penetration increases loss.
+"""
+        },
+        "Stochastic Damage Model": {
+
+    "formula": r"""
+Damage_i
+=
+Hits_i \times v
+""",
+
+    "explanation": """
+The stochastic model performs thousands of simulated
+engagements. Each simulation generates a different
+number of successful missile penetrations due to
+battlefield uncertainty.
+
+For each simulation:
+
+Damage = Successful Hits × Damage per Missile
+
+The collection of all simulations forms a damage
+distribution from which Best Case, Average and
+Worst Case outcomes are obtained.
+""",
+
+    "variables": """
+Hits_i   = Successful missile hits in simulation i
+
+v        = Damage caused by one successful missile
+
+Damage_i = Damage observed in simulation i
+
+N        = Total Monte Carlo simulations
+""",
+
+    "operational": """
+Best Case Damage   = Minimum damage observed
+
+Average Damage     = Mean damage across all simulations
+
+Worst Case Damage  = Maximum damage observed
+
+This allows planners to evaluate battlefield risk
+instead of relying on a single deterministic outcome.
+"""
+        },
+
+        "Saturation Threshold": {
+            "formula": r"""
+m^{*}
+=
+\frac{n}{p_m}
+""",
+            "explanation": """
+Critical threshold where incoming accurate
+threats equal defender engagement capacity.
+""",
+            "variables": """
+m*    = Saturation threshold
+
+n     = Interceptor capacity
+
+p_m   = Missile accuracy fraction
+""",
+            "operational": """
+If m < m*
+
+Small Salvo Regime
+
+If m > m*
+
+Large Salvo Regime
+
+Battery saturation begins.
+"""
+        },
 
         "Baseline Leakage":
         "Leakage caused by imperfect interception probability.",
@@ -708,26 +898,93 @@ with tab3:
         "Saturation Leakage":
         "Leakage caused by defence overload.",
 
-        "Deterministic Model":
-        "Fixed mathematical prediction model.",
+        "Decision Rule": {
+            "formula": r"""
+P(hit\ D)
+\cdot
+V_{damage}
+>
+C_{interceptor}
+""",
+            "explanation": """
+Cost-benefit rule used by the
+Battle Management System.
+""",
+            "variables": """
+P(hit D)      = Probability of Impact
 
-        "Stochastic Model":
-        "Randomized uncertainty-based combat simulation."
+V_damage      = Expected Damage Value
+
+C_interceptor = Cost of Interception
+""",
+            "operational": """
+Engage only when expected damage exceeds
+the interceptor expenditure.
+"""
+        }
+
+
     }
 
-    concept = st.selectbox(
+    selected = st.selectbox(
         "Choose a Concept",
-        list(learn_concepts.keys())
+        list(concepts.keys())
     )
 
-    st.success(
-        learn_concepts[concept]
-    )
+    item = concepts[selected]
 
-# =====================================================
-# TAB 4
-# =====================================================
+    st.subheader(selected)
 
+    st.markdown("### Mathematical Formula")
+    st.latex(item["formula"])
+
+    st.markdown("### Explanation")
+    st.info(item["explanation"])
+
+    st.markdown("### Variables")
+    st.code(item["variables"])
+
+    st.markdown("### Operational Significance")
+    st.success(item["operational"])
+
+    if selected == "Stochastic Damage Model":
+        st.markdown("### Calculation Flow")
+
+    st.latex(r'''
+Hits_i
+\rightarrow
+Damage_i = Hits_i \times v
+''')
+
+    st.latex(r'''
+Average\ Damage
+=
+\frac{1}{N}
+\sum_{i=1}^{N}
+Damage_i
+''')
+
+    st.latex(r'''
+Best\ Case
+=
+\min(Damage_i)
+''')
+
+    st.latex(r'''
+Worst\ Case
+=
+\max(Damage_i)
+''')
+
+    st.info(f"""
+Current Simulation Results
+
+Best Case Damage  = {best_damage:.2f}
+
+Average Damage    = {avg_damage:.2f}
+
+Worst Case Damage = {worst_damage:.2f}
+""")
 
 with tab4:
 
